@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App Editorial Multi-Agente IA</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --surface-color: #1e1e1e;
+            --primary-color: #bb86fc;
+            --text-color: #e0e0e0;
+            --error-color: #cf6679;
+            --success-color: #03dac6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 5px;
+        }
+
+        .card {
+            background-color: var(--surface-color);
+            border-radius: 10px;
+            padding: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        label {
+            font-size: 0.85rem;
+            font-weight: bold;
+            color: #aaa;
+        }
+
+        input[type="text"], input[type="password"], textarea, select {
+            width: 100%;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #333;
+            background-color: #2a2a2a;
+            color: #fff;
+            font-size: 0.9rem;
+        }
+
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex-grow: 1;
+        }
+
+        button {
+            background-color: var(--primary-color);
+            color: #000;
+            font-weight: bold;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: opacity 0.2s;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .log-box {
+            background-color: #000;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.75rem;
+            color: #00ff00;
+            height: 120px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+
+        #preview-area {
+            min-height: 200px;
+            border: 1px dashed #444;
+            border-radius: 6px;
+            padding: 15px;
+            background-color: #fff;
+            color: #000;
+            overflow: hidden;
+        }
+
+        .alert-warning {
+            background-color: #332b00;
+            color: #ffcc00;
+            padding: 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Maquetador Editorial IA</h1>
+
+    <div class="card">
+        <label for="apiKey">API Key de Gemini:</label>
+        <input type="password" id="apiKey" placeholder="Pega tu API Key de Google Gemini">
+        
+        <label for="estiloselect">Estilo Base:</label>
+        <select id="estiloselect">
+            <option value="minimalista">Minimalista Moderno</option>
+            <option value="gotico">Gótico Editorial</option>
+            <option value="brutalista">Brutalista</option>
+        </select>
+
+        <div class="slider-container">
+            <label for="prioridadEstetica">Prioridad Estética vs Legibilidad:</label>
+            <input type="range" id="prioridadEstetica" min="0" max="100" value="50">
+            <span id="sliderVal">50%</span>
+        </div>
+        
+        <div id="warnAlert" class="alert-warning">
+            ⚠️ Prioridad estética alta: Podría afectar la accesibilidad de lectura.
+        </div>
+    </div>
+
+    <div class="card">
+        <label for="inputText">Texto a Maquetar:</label>
+        <textarea id="inputText" placeholder="Escribe o pega aquí el contenido del capítulo o artículo..."></textarea>
+        
+        <button id="btnProcesar" onclick="iniciarOrquestacion()">Activar Agentes IA</button>
+    </div>
+
+    <div class="card">
+        <label>Estado del Flujo Multi-Agente:</label>
+        <div class="log-box" id="logBox">> Sistema listo. Esperando inicio...</div>
+    </div>
+
+    <div class="card">
+        <label>Resultado de Maquetación:</label>
+        <div id="preview-area">
+            <p style="color: #888; text-align: center; margin-top: 80px;">La maquetación generada aparecerá aquí...</p>
+        </div>
+    </div>
+
+    <script>
+        // Actualizar etiqueta del slider
+        document.getElementById('prioridadEstetica').addEventListener('input', (e) => {
+            const val = e.target.value;
+            document.getElementById('sliderVal').innerText = val + '%';
+            document.getElementById('warnAlert').style.display = val > 75 ? 'block' : 'none';
+        });
+
+        function log(msg) {
+            const box = document.getElementById('logBox');
+            box.innerText += '\n> ' + msg;
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // Lógica de cálculo de contraste WCAG
+        function getLuminance(r, g, b) {
+            let [aR, aG, aB] = [r, g, b].map(v => {
+                v /= 255;
+                return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * aR + 0.7152 * aG + 0.0722 * aB;
+        }
+
+        function hexToRgb(hex) {
+            let c = hex.replace('#', '');
+            if (c.length === 3) c = c.split('').map(x => x + x).join('');
+            let num = parseInt(c, 16);
+            return [num >> 16, (num >> 8) & 255, num & 255];
+        }
+
+        function calcularContraste(hex1, hex2) {
+            const rgb1 = hexToRgb(hex1);
+            const rgb2 = hexToRgb(hex2);
+            const lum1 = getLuminance(...rgb1);
+            const lum2 = getLuminance(...rgb2);
+            const brightest = Math.max(lum1, lum2);
+            const darkest = Math.min(lum1, lum2);
+            return (brightest + 0.05) / (darkest + 0.05);
+        }
+
+        // Orquestador Principal
+        async function iniciarOrquestacion() {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const text = document.getElementById('inputText').value.trim();
+            const estilo = document.getElementById('estiloselect').value;
+            const prioridadEstetica = parseInt(document.getElementById('prioridadEstetica').value);
+
+            if (!apiKey) {
+                alert('Por favor, introduce tu API Key de Google Gemini.');
+                return;
+            }
+            if (!text) {
+                alert('Por favor, introduce algún texto para maquetar.');
+                return;
+            }
+
+            document.getElementById('btnProcesar').disabled = true;
+            document.getElementById('logBox').innerText = '> Iniciando proceso multi-agente...';
+
+            let maxAttempts = 3;
+            let attempt = 0;
+            let aprobado = false;
+            let resultadoFinal = null;
+
+            while (attempt < maxAttempts && !aprobado) {
+                attempt++;
+                log(`--- Intento ${attempt} de${maxAttempts} ---`);
+
+                // 1. Agente Arquitecto & Editor
+                log('Agentes Arquitecto y Editor procesando el estilo e HTML...');
+                const maqueta = async () => {
+                    const prompt = `Eres un sistema experto en maquetación editorial. 
+                    Toma el siguiente texto y devuelve EXCLUSIVAMENTE un objeto JSON válido (sin markdown, sin bloques de código ```json) con este formato:
+                    {
+                      "bg_color": "#HEX",
+                      "text_color": "#HEX",
+                      "font_family": "serif o sans-serif",
+                      "font_size_rem": 1.1,
+                      "padding_rem": 1.5,
+                      "html_content": "<p>texto maquetado con etiquetas HTML apropiadas</p>"
+                    }
+                    Estilo solicitado: ${estilo}.`;
+
+                    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: `${prompt}\n\nTexto:\n${text}` }] }]
+                        })
+                    });
+                    
+                    const data = await res.json();
+                    let rawText = data.candidates[0].content.parts[0].text;
+                    rawText = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+                    return JSON.parse(rawText);
+                };
+
+                try {
+                    const datosGenerados = await maqueta();
+                    log('Estructura maquetada generada.');
+
+                    // 2. Agente Crítico de Diseño (Validación Matemática)
+                    const ratio = calcularContraste(datosGenerados.bg_color, datosGenerados.text_color);
+                    let limiteRequerido = 4.5;
+                    
+                    // Flexibilidad según el slider de Prioridad Estética
+                    if (prioridadEstetica > 70) limiteRequerido = 3.0;
+
+                    log(`Crítico analizando contraste: ${ratio.toFixed(2)}:1 (Mínimo requerido: ${limiteRequerido}:1)`);
+
+                    if (ratio >= limiteRequerido) {
+                        log('Crítico de Diseño: VALIDACIÓN APROBADA ✅');
+                        aprobado = true;
+                        resultadoFinal = datosGenerados;
+                    } else {
+                        log('Crítico de Diseño: RECHAZADO ❌ (Contraste insuficiente). Reintentando...');
+                    }
+                } catch (e) {
+                    log(`Error en el procesamiento: ${e.message}`);
+                }
+            }
+
+            // Renderizado Final
+            if (aprobado && resultadoFinal) {
+                log('Ensamblador: Aplicando renderizado en la interfaz...');
+                const area = document.getElementById('preview-area');
+                area.style.backgroundColor = resultadoFinal.bg_color;
+                area.style.color = resultadoFinal.text_color;
+                area.style.fontFamily = resultadoFinal.font_family;
+                area.style.fontSize = resultadoFinal.font_size_rem + 'rem';
+                area.style.padding = resultadoFinal.padding_rem + 'rem';
+                area.innerHTML = resultadoFinal.html_content;
+                log('¡Proceso completado con éxito! 🎉');
+            } else {
+                log('⚠️ Se alcanzó el límite de reintentos sin superar el criterio del Crítico.');
+            }
+
+            document.getElementById('btnProcesar').disabled = false;
+        }
+    </script>
+</body>
+  </html>
